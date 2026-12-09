@@ -1,0 +1,40 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ผู้ดูแล | Chinnakit Music Center</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b0e;color:#f5f5f7;font-family:Tahoma,sans-serif}.wrap{max-width:1180px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top a{color:#ff6375}.panel{background:#17171c;border:1px solid #34343d;border-radius:14px;padding:18px;margin:16px 0}.muted{color:#aaa}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}input,select,textarea{width:100%;padding:11px;border-radius:8px;border:1px solid #444;background:#0c0c10;color:white;margin:5px 0 12px}button{background:#df263e;border:0;border-radius:8px;padding:10px 16px;color:white;font-weight:bold;cursor:pointer;margin:4px}button.gray{background:#333}nav{display:flex;gap:7px;flex-wrap:wrap}nav button{background:#292930}nav button.active{background:#df263e}.hidden{display:none}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid #333;vertical-align:top}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffd8de}.danger{color:#ff7c89}
+</style></head><body><div class="wrap"><div class="top"><div><h1>CHINNAKIT <span style="color:#ff4056">ADMIN</span></h1><div class="muted">ระบบจัดการร้าน Chinnakit Music Center</div></div><a href="index.html">← กลับหน้าเว็บไซต์</a></div>
+<div class="panel" id="login"><h2>เข้าสู่ระบบผู้ดูแล</h2><p class="muted">ต้องตั้งค่า Supabase ใน config.js และสร้างผู้ใช้ใน Authentication ก่อน</p><label>อีเมล</label><input id="email" type="email"><label>รหัสผ่าน</label><input id="password" type="password"><button id="loginBtn">เข้าสู่ระบบ</button><p id="loginMsg" class="danger"></p></div>
+<div id="app" class="hidden"><div class="panel"><div class="top"><h2 id="sectionTitle">ภาพรวม</h2><button class="gray" id="logout">ออกจากระบบ</button></div><nav id="tabs"></nav></div><div class="panel" id="content">กำลังโหลด...</div></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script>
+<script>
+const cfg=window.SUPABASE_CONFIG||{}, configured=cfg.url&&cfg.anonKey;
+let db=null,active='bookings';
+const modules={
+ bookings:{title:'จัดการการจอง',table:'bookings',cols:['customer_name','phone','room_name','booking_date','start_time','duration_hours','total_price','status'],fields:[['customer_name','ชื่อลูกค้า'],['phone','เบอร์โทร'],['room_name','ห้อง'],['booking_date','วันที่'],['start_time','เวลา'],['duration_hours','จำนวนชั่วโมง'],['total_price','ราคา'],['status','สถานะ']]},
+ rooms:{title:'จัดการห้องซ้อม',table:'rooms',cols:['name','description','hourly_price','is_active'],fields:[['name','ชื่อห้อง'],['description','รายละเอียดอุปกรณ์'],['hourly_price','ราคาต่อชั่วโมง'],['is_active','เปิดให้จอง (true/false)']]},
+ members:{title:'จัดการสมาชิก',table:'members',cols:['full_name','phone','email','note'],fields:[['full_name','ชื่อสมาชิก'],['phone','เบอร์โทร'],['email','อีเมล'],['note','หมายเหตุ']]},
+ prices:{title:'ราคาและโปรโมชั่น',table:'promotions',cols:['title','description','discount_amount','starts_at','ends_at','is_active'],fields:[['title','ชื่อโปรโมชั่น'],['description','รายละเอียด'],['discount_amount','ส่วนลด (บาท)'],['starts_at','เริ่ม (YYYY-MM-DD)'],['ends_at','สิ้นสุด (YYYY-MM-DD)'],['is_active','ใช้งาน (true/false)']]},
+ income:{title:'รายงานรายรับ',table:'payments',cols:['booking_id','amount','payment_method','payment_status','paid_at'],fields:[]},
+ payments:{title:'ตรวจสอบการชำระเงิน',table:'payments',cols:['booking_id','amount','payment_method','payment_status','reference','paid_at'],fields:[['booking_id','รหัสการจอง'],['amount','จำนวนเงิน'],['payment_method','ช่องทาง'],['payment_status','สถานะ'],['reference','เลขอ้างอิง'],['paid_at','วันที่ชำระ']]},
+ products:{title:'สินค้าและเครื่องดนตรี',table:'products',cols:['name','category','description','price','stock','item_type'],fields:[['name','ชื่อสินค้า'],['category','หมวดหมู่'],['description','รายละเอียด'],['price','ราคา'],['stock','จำนวนคงเหลือ'],['item_type','ประเภท (ขาย/เช่า)']]},
+ news:{title:'ข่าวสารและประกาศ',table:'announcements',cols:['title','body','is_published','created_at'],fields:[['title','หัวข้อ'],['body','เนื้อหา'],['is_published','เผยแพร่ (true/false)']]},
+ staff:{title:'บัญชีพนักงาน',table:'staff_profiles',cols:['user_id','display_name','role','is_active'],fields:[['user_id','รหัสผู้ใช้ Auth'],['display_name','ชื่อพนักงาน'],['role','บทบาท (admin/staff)'],['is_active','ใช้งาน (true/false)']]}
+};
+const tabs=document.getElementById('tabs'),content=document.getElementById('content');
+Object.entries(modules).forEach(([key,m])=>{let b=document.createElement('button');b.textContent=m.title;b.onclick=()=>show(key);tabs.append(b)});
+function show(key){active=key;document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',Object.keys(modules)[i]===key));document.getElementById('sectionTitle').textContent=modules[key].title;render()}
+async function render(){
+ const m=modules[active];content.innerHTML='<p>กำลังโหลดข้อมูล...</p>';
+ let q=db.from(m.table).select('*').order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await q;if(error){content.textContent='โหลดข้อมูลไม่ได้: '+error.message;return}
+ if(active==='income'){let sum=(data||[]).filter(x=>x.payment_status==='paid').reduce((s,x)=>s+Number(x.amount||0),0);content.innerHTML='<h3>รายรับที่ชำระแล้วรวม: '+sum.toLocaleString('th-TH')+' บาท</h3><p class="muted">ยอดจากรายการชำระเงินในฐานข้อมูล</p>'}
+ let html='';
+ if(m.fields.length){html+='<h3>เพิ่มรายการ</h3><form id="addForm" class="grid">'+m.fields.map(([f,l])=>'<label>'+l+'<input name="'+f+'" placeholder="'+l+'"></label>').join('')+'<div><button>บันทึก</button></div></form>'}
+ html+='<h3>รายการล่าสุด</h3><div class="tablewrap"><table><thead><tr>'+m.cols.map(c=>'<th>'+c+'</th>').join('')+'<th>จัดการ</th></tr></thead><tbody>'+((data||[]).map(row=>'<tr>'+m.cols.map(c=>'<td>'+String(row[c]??'—').replaceAll('<','&lt;')+'</td>').join('')+'<td><button class="gray" data-id="'+row.id+'" data-status="'+(row.status||row.payment_status||'')+'">เปลี่ยนสถานะ</button></td></tr>').join('')||'<tr><td colspan="'+(m.cols.length+1)+'">ยังไม่มีข้อมูล</td></tr>')+'</tbody></table></div>';
+ content.innerHTML=html;
+ const form=document.getElementById('addForm');if(form)form.onsubmit=async e=>{e.preventDefault();let obj=Object.fromEntries(new FormData(form));for(let k of ['hourly_price','discount_amount','price','stock','amount','duration_hours','total_price'])if(obj[k]!==undefined&&obj[k]!=='')obj[k]=Number(obj[k]);for(let k of ['is_active','is_published'])if(obj[k]!==undefined)obj[k]=obj[k]==='true';const {error}=await db.from(m.table).insert(obj);alert(error?error.message:'บันทึกแล้ว');if(!error)render()};
+ content.querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{let status=prompt('กรอกสถานะใหม่',b.dataset.status);if(status===null)return;let field=active==='payments'?'payment_status':'status';let {error}=await db.from(m.table).update({[field]:status}).eq('id',b.dataset.id);alert(error?error.message:'อัปเดตแล้ว');if(!error)render()});
+}
+document.getElementById('loginBtn').onclick=async()=>{if(!configured){document.getElementById('loginMsg').textContent='ยังไม่ได้ตั้งค่า Supabase URL และ anon key ใน config.js';return}db=window.supabase.createClient(cfg.url,cfg.anonKey);let {error}=await db.auth.signInWithPassword({email:email.value,password:password.value});if(error){loginMsg.textContent=error.message;return}login.classList.add('hidden');app.classList.remove('hidden');show('bookings')};
+document.getElementById('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
+</script></body></html>
